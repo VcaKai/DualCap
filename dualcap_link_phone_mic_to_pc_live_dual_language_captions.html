@@ -1,0 +1,1740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DualCap Link — Phone Mic to PC Live Dual-Language Captions</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #020617;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+    .caption-stage {
+      transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease;
+    }
+    .theme-dark {
+      background: radial-gradient(circle at top right, #1e1b4b 0%, #0f172a 45%, #020617 100%);
+      color: #f8fafc;
+    }
+    .theme-oled {
+      background: #000000;
+      color: #ffffff;
+    }
+    .theme-chroma {
+      background: #00b140;
+      color: #ffffff;
+    }
+    .theme-light {
+      background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+      color: #0f172a;
+    }
+    .chroma-pill {
+      background: rgba(2, 6, 23, 0.88);
+      border-radius: 1rem;
+      padding: 1.25rem 1.75rem;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    .mirror-x {
+      transform: scaleX(-1);
+    }
+    .pulse-ring {
+      animation: pulseRing 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    .eq-bar {
+      transition: height 80ms ease;
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.45);
+      border-radius: 9999px;
+    }
+    #qrcode-box img,
+    #qrcode-box canvas {
+      display: block;
+      margin: 0 auto;
+      border-radius: 0.5rem;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center shadow-lg shadow-indigo-500/20 shrink-0">
+          <i data-lucide="subtitles" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="font-bold tracking-tight text-sm sm:text-base text-white truncate">DualCap Link</div>
+          <div class="text-[11px] text-slate-400 hidden sm:block truncate">Phone Mic Bridge &amp; Live Dual Captions</div>
+        </div>
+      </div>
+
+      <!-- Mode Switch Tabs -->
+      <nav class="flex items-center bg-slate-900/90 border border-slate-800 rounded-xl p-1 gap-1 shrink-0" aria-label="App Mode">
+        <button data-tab="pc" class="tab-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 bg-indigo-600 text-white shadow-sm">
+          <i data-lucide="monitor" class="w-3.5 h-3.5"></i>
+          <span>PC Display</span>
+        </button>
+        <button data-tab="phone" class="tab-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span>Phone Mic</span>
+        </button>
+        <button data-tab="local" class="tab-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Local / Demo</span>
+          <span class="sm:hidden">Demo</span>
+        </button>
+      </nav>
+
+      <!-- Live Status Badge -->
+      <div id="global-status-pill" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-xs font-medium text-slate-300 shrink-0">
+        <span id="global-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+        <span id="global-status-text">Ready to pair</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 flex flex-col gap-5">
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+    <!-- Remote Audio Monitor (hidden element for optional phone audio streaming) -->
+    <audio id="remote-audio-player" autoplay playsinline class="hidden"></audio>
+
+    <!-- VIEW 1: PC DISPLAY -->
+    <section id="view-pc" class="flex flex-col gap-5">
+      <!-- Top Control Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/70 border border-slate-800 rounded-2xl p-3 sm:p-4">
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <div class="flex items-center gap-2">
+            <label for="pc-src-lang" class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold hidden sm:inline">Source</label>
+            <select id="pc-src-lang" class="lang-select-src bg-slate-950 border border-slate-700 text-slate-100 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <button id="pc-swap-lang-btn" title="Swap languages" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+          </button>
+          <div class="flex items-center gap-2">
+            <label for="pc-tgt-lang" class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold hidden sm:inline">Translate</label>
+            <select id="pc-tgt-lang" class="lang-select-tgt bg-slate-950 border border-slate-700 text-slate-100 text-xs sm:text-sm rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-quick-demo" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="play" class="w-3.5 h-3.5"></i>
+            <span id="btn-quick-demo-label">Run Live Demo</span>
+          </button>
+          <button id="btn-toggle-sidebar" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition">
+            <i data-lucide="panel-right" class="w-3.5 h-3.5"></i>
+            <span id="btn-toggle-sidebar-label">Hide Pairing</span>
+          </button>
+          <button id="btn-fullscreen-stage" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Fullscreen</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Grid: Caption Stage + Side Pairing/Controls Panel -->
+      <div id="pc-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Caption Stage -->
+        <div id="pc-stage-col" class="lg:col-span-8 flex flex-col gap-4">
+          <div id="caption-stage" class="caption-stage theme-dark relative rounded-3xl border border-slate-800/80 shadow-2xl min-h-[340px] sm:min-h-[420px] p-6 sm:p-10 flex flex-col justify-between overflow-hidden">
+            <!-- Stage Top Info Bar -->
+            <div class="flex items-center justify-between gap-3 z-10">
+              <div class="flex items-center gap-2 px-3 py-1 rounded-full bg-black/30 backdrop-blur-sm border border-white/10 text-xs font-medium text-white/90">
+                <span id="stage-live-dot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+                <span id="stage-source-label">Waiting for phone mic or demo</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="stage-audio-mute-btn" class="hidden px-2.5 py-1 rounded-full bg-black/35 border border-white/15 text-[11px] font-medium text-white/90 hover:bg-black/55 flex items-center gap-1.5 transition">
+                  <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                  <span>Monitor On</span>
+                </button>
+                <span id="stage-lang-badge" class="px-2.5 py-1 rounded-full bg-black/30 border border-white/10 text-[11px] font-semibold tracking-wide text-indigo-200">
+                  EN → ZH-CN
+                </span>
+              </div>
+            </div>
+
+            <!-- Live Caption Output Area -->
+            <div id="caption-content-wrap" class="my-auto py-8 z-10">
+              <div id="caption-box" class="flex flex-col gap-4">
+                <div id="caption-primary" class="font-bold tracking-tight leading-snug text-white transition-all duration-150" style="font-size: 32px;">
+                  Welcome to DualCap Link — pair your phone for live dual captions.
+                </div>
+                <div id="caption-secondary" class="font-semibold leading-snug text-emerald-300 transition-all duration-150" style="font-size: 28px;">
+                  欢迎使用 DualCap Link — 连接手机即可开启实时双语字幕。
+                </div>
+                <div id="caption-interim" class="text-sm sm:text-base italic text-slate-400 min-h-[1.5rem]"></div>
+              </div>
+            </div>
+
+            <!-- Stage Bottom Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 z-10">
+              <div class="text-[11px] text-white/60 flex items-center gap-2" id="stage-translation-status">
+                <span>Live translation via MyMemory HTTPS API</span>
+              </div>
+              <div class="flex items-center gap-1.5 bg-black/30 backdrop-blur-sm border border-white/10 rounded-full px-2.5 py-1 text-[11px] text-white/80">
+                <span id="stage-line-count">0 lines</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage Appearance Controls -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <!-- Theme Selector -->
+              <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Background Theme</div>
+                <div class="grid grid-cols-4 gap-1.5">
+                  <button data-theme="dark" class="theme-btn py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-indigo-500 bg-slate-800 text-white transition">Dark</button>
+                  <button data-theme="oled" class="theme-btn py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-slate-700 bg-black text-slate-300 hover:border-slate-500 transition">OLED</button>
+                  <button data-theme="chroma" class="theme-btn py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-slate-700 bg-[#00b140] text-slate-950 hover:border-white transition">OBS</button>
+                  <button data-theme="light" class="theme-btn py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-100 text-slate-900 hover:border-slate-400 transition">Light</button>
+                </div>
+              </div>
+
+              <!-- Layout Selector -->
+              <div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Caption Layout</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button data-layout="stacked" class="layout-btn py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-indigo-500 bg-indigo-600/20 text-indigo-200 transition">Stacked</button>
+                  <button data-layout="split" class="layout-btn py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition">Split</button>
+                  <button data-layout="bar" class="layout-btn py-1.5 px-2 rounded-lg text-[11px] font-semibold border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition">Lower 3rd</button>
+                </div>
+              </div>
+
+              <!-- Font Size Slider -->
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Caption Size</span>
+                  <span id="font-size-val" class="text-xs font-mono text-indigo-300">32px</span>
+                </div>
+                <input id="font-size-slider" type="range" min="20" max="54" value="32" class="w-full accent-indigo-500 cursor-pointer" />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800/80">
+              <div class="flex flex-wrap items-center gap-4 text-xs text-slate-300">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input id="toggle-interim" type="checkbox" checked class="rounded border-slate-600 bg-slate-950 text-indigo-500 focus:ring-indigo-500" />
+                  <span>Show interim speech</span>
+                </label>
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input id="toggle-mirror" type="checkbox" class="rounded border-slate-600 bg-slate-950 text-indigo-500 focus:ring-indigo-500" />
+                  <span>Mirror text (teleprompter)</span>
+                </label>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-export-txt" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition">
+                  <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                  <span>TXT</span>
+                </button>
+                <button id="btn-export-srt" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition">
+                  <i data-lucide="captions" class="w-3.5 h-3.5"></i>
+                  <span>SRT</span>
+                </button>
+                <button id="btn-copy-transcript" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium flex items-center gap-1.5 transition">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  <span>Copy</span>
+                </button>
+                <button id="btn-clear-history" class="px-2.5 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 text-xs font-medium flex items-center gap-1.5 transition">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  <span class="hidden sm:inline">Clear</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transcript History -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i data-lucide="history" class="w-4 h-4 text-indigo-400"></i>
+                <h2 class="text-sm font-semibold text-white">Live Transcript Log</h2>
+              </div>
+              <span id="history-count-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0 entries</span>
+            </div>
+            <div id="transcript-log" class="max-h-64 overflow-y-auto scrollbar-thin divide-y divide-slate-800/70 p-2">
+              <div id="transcript-empty" class="text-center py-8 text-xs text-slate-500">
+                Captured captions will appear here with timestamps for TXT / SRT export.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sidebar: Phone Pairing Card -->
+        <aside id="pc-sidebar" class="lg:col-span-4 flex flex-col gap-4">
+          <div class="bg-slate-900/80 border border-slate-800 rounded-3xl p-5 flex flex-col gap-4 shadow-xl">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <i data-lucide="qr-code" class="w-4 h-4 text-emerald-400"></i>
+                <h2 class="text-sm font-semibold text-white">Pair Your Phone</h2>
+              </div>
+              <button id="btn-regenerate-code" title="New pairing code" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+
+            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 text-center">
+              <div class="text-[11px] uppercase tracking-widest text-slate-400 font-semibold mb-1">Pairing Code</div>
+              <div id="pc-pair-code" class="text-3xl font-extrabold font-mono tracking-[0.22em] text-indigo-400 select-all">------</div>
+              <div class="mt-2 flex items-center justify-center gap-2 text-[11px]">
+                <span id="peer-server-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span id="peer-server-status" class="text-slate-400">Initializing signaling...</span>
+              </div>
+            </div>
+
+            <!-- QR Code Display -->
+            <div class="bg-white rounded-2xl p-3 flex flex-col items-center justify-center min-h-[164px]">
+              <div id="qrcode-box" class="flex items-center justify-center"></div>
+              <div id="qrcode-fallback" class="hidden text-center text-xs text-slate-600 px-2">
+                Open this file on HTTPS (e.g. GitHub Pages or Netlify) to scan from your phone, or enter the code manually.
+              </div>
+            </div>
+
+            <div class="flex gap-2">
+              <button id="btn-copy-pair-url" class="flex-1 py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="link" class="w-3.5 h-3.5"></i>
+                <span>Copy Phone Link</span>
+              </button>
+              <button id="btn-open-phone-tab" class="flex-1 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                <span>Phone View</span>
+              </button>
+            </div>
+
+            <div class="rounded-xl bg-slate-950/80 border border-slate-800/90 p-3 text-xs text-slate-400 space-y-1.5 leading-relaxed">
+              <div class="font-semibold text-slate-200 flex items-center gap-1.5">
+                <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span>How linking works</span>
+              </div>
+              <p>1. Host this single HTML file on HTTPS (GitHub Pages, Netlify Drop, or Cloudflare Pages) so mobile browsers allow microphone access.</p>
+              <p>2. Scan the QR code on your phone, tap <strong class="text-slate-200">Connect</strong>, and start speaking.</p>
+              <p>3. Your phone transcribes speech locally via the browser, translates it live, and streams both captions to this PC instantly via WebRTC.</p>
+            </div>
+          </div>
+
+          <!-- Quick Connected Clients -->
+          <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-300">Connected Phone</span>
+              <span id="connected-badge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">Offline</span>
+            </div>
+            <div id="connected-info" class="text-xs text-slate-400">
+              No phone linked yet. You can also test live captions immediately using <button id="inline-demo-trigger" class="text-emerald-400 hover:underline font-medium">Run Live Demo</button>.
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- VIEW 2: PHONE MIC -->
+    <section id="view-phone" class="hidden max-w-lg w-full mx-auto flex flex-col gap-4">
+      <div class="bg-slate-900/85 border border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-5">
+        <div class="text-center">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[11px] font-semibold uppercase tracking-wider">
+            <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+            Wireless Phone Mic
+          </span>
+          <h1 class="text-xl sm:text-2xl font-bold text-white mt-2">Link to PC Caption Screen</h1>
+          <p class="text-xs text-slate-400 mt-1">Enter the 6-character code shown on your PC Display tab.</p>
+        </div>
+
+        <!-- Connection Box -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+          <div class="flex gap-2">
+            <input id="phone-pair-input" type="text" maxlength="6" placeholder="ABC123" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-center font-mono text-lg font-bold tracking-[0.22em] uppercase text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="btn-phone-connect" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white transition shrink-0">
+              Connect
+            </button>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2">
+              <span id="phone-conn-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+              <span id="phone-conn-status" class="text-slate-400">Not connected</span>
+            </div>
+            <label class="flex items-center gap-1.5 text-slate-400 cursor-pointer select-none">
+              <input id="phone-stream-audio" type="checkbox" class="rounded border-slate-700 bg-slate-900 text-emerald-500 focus:ring-emerald-500" />
+              <span>Stream audio to PC</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Language Pickers -->
+        <div class="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
+          <div>
+            <label for="phone-src-lang" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">I speak</label>
+            <select id="phone-src-lang" class="lang-select-src w-full bg-slate-950 border border-slate-700 text-slate-100 text-xs sm:text-sm rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+          <button id="phone-swap-lang-btn" title="Swap languages" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+          </button>
+          <div>
+            <label for="phone-tgt-lang" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Caption in</label>
+            <select id="phone-tgt-lang" class="lang-select-tgt w-full bg-slate-950 border border-slate-700 text-slate-100 text-xs sm:text-sm rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+          </div>
+        </div>
+
+        <!-- Big Tactile Mic Button -->
+        <div class="py-4 flex flex-col items-center gap-4">
+          <div class="relative flex items-center justify-center">
+            <div id="phone-mic-ring" class="hidden absolute w-28 h-28 rounded-full bg-emerald-500/40 pulse-ring"></div>
+            <button id="btn-phone-mic" class="relative w-24 h-24 rounded-full bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-white shadow-xl flex flex-col items-center justify-center gap-1 transition active:scale-95">
+              <i id="phone-mic-icon" data-lucide="mic" class="w-8 h-8"></i>
+              <span id="phone-mic-label" class="text-[11px] font-bold uppercase tracking-wider">Tap to Talk</span>
+            </button>
+          </div>
+
+          <!-- Audio Level Visualizer -->
+          <div id="phone-eq" class="flex items-end justify-center gap-1.5 h-8 w-40" aria-hidden="true">
+            <div class="eq-bar w-2 rounded-full bg-slate-700 h-2"></div>
+            <div class="eq-bar w-2 rounded-full bg-slate-700 h-2"></div>
+            <div class="eq-bar w-2 rounded-full bg-slate-700 h-2"></div>
+            <div class="eq-bar w-2 rounded-full bg-slate-700 h-2"></div>
+            <div class="eq-bar w-2 rounded-full bg-slate-700 h-2"></div>
+            <div class="eq-bar w-2 rounded-full bg-slate-700 h-2"></div>
+            <div class="eq-bar w-2 rounded-full bg-slate-700 h-2"></div>
+          </div>
+
+          <div id="phone-speech-warn" class="hidden text-[11px] text-amber-300 bg-amber-950/50 border border-amber-800/50 rounded-xl px-3 py-2 text-center">
+            Your browser doesn't support live Web Speech API. Use Chrome/Edge on Android or desktop, or type captions below.
+          </div>
+        </div>
+
+        <!-- Local Preview of Sent Caption -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-1.5 min-h-[84px]">
+          <div class="text-[10px] font-semibold uppercase tracking-widest text-slate-500">Live Preview</div>
+          <div id="phone-preview-src" class="text-sm font-medium text-white">Tap the mic and start speaking...</div>
+          <div id="phone-preview-tgt" class="text-sm font-medium text-emerald-400"></div>
+        </div>
+
+        <!-- Manual Text Input Fallback -->
+        <form id="phone-manual-form" class="flex gap-2">
+          <input id="phone-manual-input" type="text" placeholder="Or type a line to send live..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs sm:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-semibold text-white transition shrink-0">
+            Send
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 3: LOCAL / DEMO MODE -->
+    <section id="view-local" class="hidden max-w-4xl w-full mx-auto flex flex-col gap-5">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Single-Device Live Mic Card -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between gap-4 shadow-xl">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/20 border border-indigo-500/30 flex items-center justify-center text-indigo-300 mb-3">
+              <i data-lucide="mic" class="w-5 h-5"></i>
+            </div>
+            <h2 class="text-lg font-bold text-white">This Device Microphone</h2>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Use this computer's built-in mic (or a phone linked via Bluetooth, Phone Link, DroidCam, or WO Mic) to generate live dual-language captions directly inside the PC Display tab.
+            </p>
+          </div>
+          <div class="flex flex-col gap-2.5">
+            <button id="btn-local-mic" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold text-white flex items-center justify-center gap-2 transition">
+              <i data-lucide="mic" class="w-4 h-4"></i>
+              <span id="btn-local-mic-label">Start Local Mic</span>
+            </button>
+            <div id="local-mic-status" class="text-center text-xs text-slate-400">Idle — Chrome &amp; Edge recommended.</div>
+          </div>
+        </div>
+
+        <!-- Live Caption Simulator Card -->
+        <div class="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between gap-4 shadow-xl">
+          <div>
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-300 mb-3">
+              <i data-lucide="sparkles" class="w-5 h-5"></i>
+            </div>
+            <h2 class="text-lg font-bold text-white">Interactive Demo Scenarios</h2>
+            <p class="text-xs text-slate-400 mt-1.5 leading-relaxed">
+              Preview how DualCap Link renders real-time bilingual subtitles, interim streaming, and OBS chroma-key overlays without connecting a microphone.
+            </p>
+          </div>
+          <div class="flex flex-col gap-2">
+            <button data-demo="en-zh" class="demo-preset-btn w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left text-xs sm:text-sm font-medium text-white flex items-center justify-between transition">
+              <span>Tech Presentation (EN ↔ 中文)</span>
+              <i data-lucide="play" class="w-4 h-4 text-emerald-400"></i>
+            </button>
+            <button data-demo="en-ms" class="demo-preset-btn w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left text-xs sm:text-sm font-medium text-white flex items-center justify-between transition">
+              <span>Malaysia Travel Chat (EN ↔ Bahasa Melayu)</span>
+              <i data-lucide="play" class="w-4 h-4 text-emerald-400"></i>
+            </button>
+            <button data-demo="en-ja" class="demo-preset-btn w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left text-xs sm:text-sm font-medium text-white flex items-center justify-between transition">
+              <span>Live Stream Q&amp;A (EN ↔ 日本語)</span>
+              <i data-lucide="play" class="w-4 h-4 text-emerald-400"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Manual Caption Tester -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-5">
+        <div class="flex items-center gap-2 mb-3">
+          <i data-lucide="keyboard" class="w-4 h-4 text-indigo-400"></i>
+          <h3 class="text-sm font-semibold text-white">Test Live Translation &amp; Display</h3>
+        </div>
+        <form id="local-manual-form" class="flex flex-col sm:flex-row gap-2.5">
+          <input id="local-manual-input" type="text" placeholder="Type any sentence to translate live and push to PC Display..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-semibold text-white flex items-center justify-center gap-2 transition shrink-0">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span>Push Caption</span>
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const LANGUAGES = [
+        { code: 'en-US', api: 'en', label: 'English (US)', short: 'EN' },
+        { code: 'zh-CN', api: 'zh-CN', label: '中文 (Mandarin)', short: 'ZH-CN' },
+        { code: 'ms-MY', api: 'ms', label: 'Bahasa Melayu', short: 'MS' },
+        { code: 'yue-Hant-HK', api: 'zh-TW', label: '廣東話 (Cantonese)', short: 'YUE' },
+        { code: 'ja-JP', api: 'ja', label: '日本語 (Japanese)', short: 'JA' },
+        { code: 'ko-KR', api: 'ko', label: '한국어 (Korean)', short: 'KO' },
+        { code: 'es-ES', api: 'es', label: 'Español (Spanish)', short: 'ES' },
+        { code: 'fr-FR', api: 'fr', label: 'Français (French)', short: 'FR' },
+        { code: 'de-DE', api: 'de', label: 'Deutsch (German)', short: 'DE' },
+        { code: 'ta-IN', api: 'ta', label: 'தமிழ் (Tamil)', short: 'TA' },
+        { code: 'id-ID', api: 'id', label: 'Bahasa Indonesia', short: 'ID' },
+        { code: 'th-TH', api: 'th', label: 'ไทย (Thai)', short: 'TH' },
+        { code: 'hi-IN', api: 'hi', label: 'हिन्दी (Hindi)', short: 'HI' },
+        { code: 'ar-SA', api: 'ar', label: 'العربية (Arabic)', short: 'AR' },
+      ];
+
+      const DEMO_SCENARIOS = {
+        'en-zh': {
+          src: 'en-US',
+          tgt: 'zh-CN',
+          lines: [
+            { src: 'Good evening everyone, welcome to our live product walkthrough.', tgt: '大家晚上好，欢迎来到我们的实时产品演示。' },
+            { src: 'Right now, my phone is wirelessly linked to this PC as a live microphone.', tgt: '现在，我的手机已无线连接到这台电脑作为实时麦克风。' },
+            { src: 'Every sentence is transcribed instantly and translated into dual captions.', tgt: '每一句话都会即时转录并翻译成双语字幕。' },
+            { src: 'You can switch to OBS green-screen mode for clean livestream overlays.', tgt: '你可以切换到 OBS 绿幕模式，轻松叠加清晰字幕。' },
+          ],
+        },
+        'en-ms': {
+          src: 'en-US',
+          tgt: 'ms-MY',
+          lines: [
+            { src: 'Welcome to Penang! Tonight we are checking out the best street food.', tgt: 'Selamat datang ke Pulau Pinang! Malam ini kita cuba makanan jalanan terbaik.' },
+            { src: 'Using your phone as a pocket mic makes outdoor interviews effortless.', tgt: 'Menggunakan telefon sebagai mikrofon poket memudahkan temu bual luar.' },
+            { src: 'Live dual-language captions help every viewer follow along easily.', tgt: 'Sari kata dwi-bahasa secara langsung membantu semua penonton mengikuti dengan mudah.' },
+            { src: 'You can export the entire conversation as an SRT subtitle file afterwards.', tgt: 'Anda boleh mengeksport keseluruhan perbualan sebagai fail sari kata SRT selepas itu.' },
+          ],
+        },
+        'en-ja': {
+          src: 'en-US',
+          tgt: 'ja-JP',
+          lines: [
+            { src: 'Thanks for joining the stream! Drop your questions in the chat anytime.', tgt: '配信にご参加ありがとうございます！いつでもチャットに質問を送ってください。' },
+            { src: 'Dual captions make bilingual Q&A sessions super smooth for everyone.', tgt: '二ヶ国語字幕があれば、Q&Aセッションが誰にとってもスムーズになります。' },
+            { src: 'We can adjust font size, mirror the text, or switch layouts on the fly.', tgt: '文字サイズ調整や反転表示、レイアウト切り替えもその場で行えます。' },
+          ],
+        },
+      };
+
+      const state = {
+        activeTab: 'pc',
+        srcLang: 'en-US',
+        tgtLang: 'zh-CN',
+        theme: 'dark',
+        layout: 'stacked',
+        fontSize: 32,
+        showInterim: true,
+        mirror: false,
+        sidebarVisible: true,
+        pairCode: '',
+        peer: null,
+        hostConn: null,
+        phoneConn: null,
+        phoneMediaCall: null,
+        recognitionPhone: null,
+        recognitionLocal: null,
+        isPhoneMicOn: false,
+        isLocalMicOn: false,
+        demoTimer: null,
+        demoRunning: false,
+        audioCtx: null,
+        analyser: null,
+        eqFrame: null,
+        micStream: null,
+        remoteAudioMuted: false,
+        lastInterimTranslateAt: 0,
+        translationCache: new Map(),
+        history: [], // { id, time, src, tgt, srcLang, tgtLang }
+      };
+
+      // Helpers
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      function getLangObj(code) {
+        return LANGUAGES.find((l) => l.code === code) || LANGUAGES[0];
+      }
+
+      function safeStorageGet(key, fallback) {
+        try {
+          const val = window.localStorage.getItem(key);
+          return val !== null ? val : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function safeStorageSet(key, val) {
+        try {
+          window.localStorage.setItem(key, val);
+        } catch (e) {
+          // Ignore storage errors in restricted contexts
+        }
+      }
+
+      function generatePairCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let out = '';
+        for (let i = 0; i < 6; i++) {
+          out += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return out;
+      }
+
+      function copyText(text, successMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(
+            () => showToast(successMsg, 'success'),
+            () => fallbackCopy(text, successMsg)
+          );
+        } else {
+          fallbackCopy(text, successMsg);
+        }
+      }
+
+      function fallbackCopy(text, successMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg, 'success');
+        } catch (e) {
+          showToast('Copy failed — please copy manually.', 'warn');
+        }
+        document.body.removeChild(ta);
+      }
+
+      function showToast(message, type = 'info') {
+        const container = $('toast-container');
+        const toast = document.createElement('div');
+        const colors = {
+          success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-100',
+          warn: 'bg-amber-950/95 border-amber-500/50 text-amber-100',
+          error: 'bg-rose-950/95 border-rose-500/50 text-rose-100',
+          info: 'bg-slate-900/95 border-slate-700 text-slate-100',
+        };
+        toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-medium transition-all duration-200 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(8px)';
+          setTimeout(() => toast.remove(), 220);
+        }, 3200);
+      }
+
+      function formatClock(date) {
+        return date.toTimeString().slice(0, 8);
+      }
+
+      function formatSrtTime(ms) {
+        const totalSec = Math.floor(ms / 1000);
+        const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+        const s = String(totalSec % 60).padStart(2, '0');
+        const milli = String(Math.floor(ms % 1000)).padStart(3, '0');
+        return `${h}:${m}:${s},${milli}`;
+      }
+
+      function updateGlobalStatus(text, colorClass) {
+        const dot = $('global-status-dot');
+        const label = $('global-status-text');
+        if (dot) dot.className = `w-2 h-2 rounded-full ${colorClass}`;
+        if (label) label.textContent = text;
+      }
+
+      function updateStageBadge(text, live) {
+        const dot = $('stage-live-dot');
+        const label = $('stage-source-label');
+        if (dot) dot.className = `w-2 h-2 rounded-full ${live ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`;
+        if (label) label.textContent = text;
+      }
+
+      // Populate Language Dropdowns
+      function populateLanguages() {
+        const srcSelects = document.querySelectorAll('.lang-select-src');
+        const tgtSelects = document.querySelectorAll('.lang-select-tgt');
+
+        srcSelects.forEach((sel) => {
+          sel.innerHTML = '';
+          LANGUAGES.forEach((lang) => {
+            const opt = document.createElement('option');
+            opt.value = lang.code;
+            opt.textContent = lang.label;
+            sel.appendChild(opt);
+          });
+          sel.value = state.srcLang;
+        });
+
+        tgtSelects.forEach((sel) => {
+          sel.innerHTML = '';
+          LANGUAGES.forEach((lang) => {
+            const opt = document.createElement('option');
+            opt.value = lang.code;
+            opt.textContent = lang.label;
+            sel.appendChild(opt);
+          });
+          sel.value = state.tgtLang;
+        });
+
+        updateLangBadges();
+      }
+
+      function syncLanguageSelects() {
+        document.querySelectorAll('.lang-select-src').forEach((s) => (s.value = state.srcLang));
+        document.querySelectorAll('.lang-select-tgt').forEach((s) => (s.value = state.tgtLang));
+        safeStorageSet('dualcap_src_lang', state.srcLang);
+        safeStorageSet('dualcap_tgt_lang', state.tgtLang);
+        updateLangBadges();
+      }
+
+      function updateLangBadges() {
+        const s = getLangObj(state.srcLang);
+        const t = getLangObj(state.tgtLang);
+        const badge = $('stage-lang-badge');
+        if (badge) badge.textContent = `${s.short} → ${t.short}`;
+      }
+
+      // Translation API (MyMemory public CORS HTTPS API)
+      async function translateText(text, srcCode, tgtCode) {
+        const clean = (text || '').trim();
+        if (!clean) return '';
+        const srcApi = getLangObj(srcCode).api;
+        const tgtApi = getLangObj(tgtCode).api;
+        if (srcApi === tgtApi) return clean;
+
+        const cacheKey = `${srcApi}|${tgtApi}|${clean}`;
+        if (state.translationCache.has(cacheKey)) {
+          return state.translationCache.get(cacheKey);
+        }
+
+        try {
+          const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=${encodeURIComponent(srcApi + '|' + tgtApi)}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          const translated = data && data.responseData && data.responseData.translatedText;
+          if (translated && typeof translated === 'string') {
+            state.translationCache.set(cacheKey, translated);
+            const st = $('stage-translation-status');
+            if (st) st.textContent = 'Live translation via MyMemory HTTPS API';
+            return translated;
+          }
+          return '';
+        } catch (err) {
+          const st = $('stage-translation-status');
+          if (st) st.textContent = 'Translation offline or rate-limited — showing original speech';
+          return '';
+        }
+      }
+
+      // Caption Rendering
+      function applyStageAppearance() {
+        const stage = $('caption-stage');
+        const box = $('caption-box');
+        const primary = $('caption-primary');
+        const secondary = $('caption-secondary');
+        const contentWrap = $('caption-content-wrap');
+
+        // Theme
+        stage.classList.remove('theme-dark', 'theme-oled', 'theme-chroma', 'theme-light');
+        stage.classList.add(`theme-${state.theme}`);
+
+        // Text colors per theme
+        if (state.theme === 'light') {
+          primary.className = 'font-bold tracking-tight leading-snug text-slate-900 transition-all duration-150';
+          secondary.className = 'font-semibold leading-snug text-indigo-700 transition-all duration-150';
+        } else {
+          primary.className = 'font-bold tracking-tight leading-snug text-white transition-all duration-150';
+          secondary.className = 'font-semibold leading-snug text-emerald-300 transition-all duration-150';
+        }
+
+        // Layout
+        box.classList.remove('chroma-pill', 'grid', 'grid-cols-1', 'md:grid-cols-2', 'items-center', 'flex', 'flex-col', 'gap-4', 'gap-6');
+        contentWrap.classList.remove('mt-auto', 'my-auto', 'pb-0');
+
+        if (state.layout === 'split') {
+          box.classList.add('grid', 'grid-cols-1', 'md:grid-cols-2', 'gap-6', 'items-center');
+          contentWrap.classList.add('my-auto');
+        } else if (state.layout === 'bar') {
+          box.classList.add('flex', 'flex-col', 'gap-2');
+          contentWrap.classList.add('mt-auto');
+        } else {
+          box.classList.add('flex', 'flex-col', 'gap-4');
+          contentWrap.classList.add('my-auto');
+        }
+
+        if (state.theme === 'chroma') {
+          box.classList.add('chroma-pill');
+        }
+
+        // Mirror
+        box.classList.toggle('mirror-x', state.mirror);
+
+        // Font size
+        primary.style.fontSize = `${state.fontSize}px`;
+        secondary.style.fontSize = `${Math.max(16, Math.round(state.fontSize * 0.86))}px`;
+        $('font-size-val').textContent = `${state.fontSize}px`;
+
+        // Active button highlights
+        document.querySelectorAll('.theme-btn').forEach((btn) => {
+          const active = btn.dataset.theme === state.theme;
+          btn.classList.toggle('ring-2', active);
+          btn.classList.toggle('ring-indigo-400', active);
+        });
+        document.querySelectorAll('.layout-btn').forEach((btn) => {
+          const active = btn.dataset.layout === state.layout;
+          btn.classList.toggle('border-indigo-500', active);
+          btn.classList.toggle('bg-indigo-600/20', active);
+          btn.classList.toggle('text-indigo-200', active);
+          btn.classList.toggle('border-slate-700', !active);
+          btn.classList.toggle('bg-slate-800/70', !active);
+          btn.classList.toggle('text-slate-300', !active);
+        });
+      }
+
+      function renderLiveCaption({ src, tgt, interim, isFinal, sourceName }) {
+        if (src) $('caption-primary').textContent = src;
+        if (typeof tgt === 'string') $('caption-secondary').textContent = tgt;
+
+        const interimEl = $('caption-interim');
+        if (state.showInterim && interim) {
+          interimEl.textContent = `… ${interim}`;
+        } else {
+          interimEl.textContent = '';
+        }
+
+        if (sourceName) {
+          updateStageBadge(sourceName, true);
+        }
+
+        if (isFinal && src && src.trim()) {
+          addHistoryEntry({
+            id: Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            time: new Date(),
+            src: src.trim(),
+            tgt: (tgt || '').trim(),
+            srcLang: state.srcLang,
+            tgtLang: state.tgtLang,
+          });
+        }
+      }
+
+      function addHistoryEntry(entry) {
+        state.history.push(entry);
+        renderTranscriptLog();
+      }
+
+      function renderTranscriptLog() {
+        const log = $('transcript-log');
+        const badge = $('history-count-badge');
+        const lineCount = $('stage-line-count');
+        const count = state.history.length;
+
+        badge.textContent = `${count} ${count === 1 ? 'entry' : 'entries'}`;
+        lineCount.textContent = `${count} ${count === 1 ? 'line' : 'lines'}`;
+
+        if (count === 0) {
+          log.innerHTML = `<div id="transcript-empty" class="text-center py-8 text-xs text-slate-500">Captured captions will appear here with timestamps for TXT / SRT export.</div>`;
+          return;
+        }
+
+        log.innerHTML = '';
+        const items = state.history.slice().reverse();
+        items.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 sm:p-3 hover:bg-slate-800/40 rounded-lg transition';
+          const header = document.createElement('div');
+          header.className = 'flex items-center justify-between text-[10px] font-mono text-slate-500 mb-1';
+          header.textContent = `${formatClock(item.time)}  •  ${getLangObj(item.srcLang).short} → ${getLangObj(item.tgtLang).short}`;
+
+          const pSrc = document.createElement('div');
+          pSrc.className = 'text-xs sm:text-sm font-medium text-white';
+          pSrc.textContent = item.src;
+
+          const pTgt = document.createElement('div');
+          pTgt.className = 'text-xs sm:text-sm font-medium text-emerald-400 mt-0.5';
+          pTgt.textContent = item.tgt || '(translation pending/unavailable)';
+
+          row.appendChild(header);
+          row.appendChild(pSrc);
+          row.appendChild(pTgt);
+          log.appendChild(row);
+        });
+      }
+
+      // Export Helpers
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function buildTxtTranscript() {
+        return state.history
+          .map((item) => `[${formatClock(item.time)}]\n${item.src}\n${item.tgt}\n`)
+          .join('\n');
+      }
+
+      function buildSrtTranscript() {
+        if (!state.history.length) return '';
+        const startTs = state.history[0].time.getTime();
+        return state.history
+          .map((item, idx) => {
+            const offset = Math.max(0, item.time.getTime() - startTs);
+            const nextOffset =
+              idx < state.history.length - 1
+                ? Math.max(offset + 1200, state.history[idx + 1].time.getTime() - startTs)
+                : offset + 3500;
+            return `${idx + 1}\n${formatSrtTime(offset)} --> ${formatSrtTime(nextOffset)}\n${item.src}\n${item.tgt}\n`;
+          })
+          .join('\n');
+      }
+
+      // QR Code Rendering
+      function renderQrCode() {
+        const box = $('qrcode-box');
+        const fallback = $('qrcode-fallback');
+        box.innerHTML = '';
+
+        const pairUrl = getPairUrl();
+        if (typeof window.QRCode === 'undefined' || !pairUrl.startsWith('http')) {
+          fallback.classList.remove('hidden');
+          return;
+        }
+        fallback.classList.add('hidden');
+        try {
+          new window.QRCode(box, {
+            text: pairUrl,
+            width: 148,
+            height: 148,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.M,
+          });
+        } catch (e) {
+          fallback.classList.remove('hidden');
+        }
+      }
+
+      function getPairUrl() {
+        const base = window.location.href.split('?')[0].split('#')[0];
+        return `${base}?mode=phone&pair=${encodeURIComponent(state.pairCode)}`;
+      }
+
+      // WebRTC / PeerJS Host Setup (PC Display)
+      function initHostPeer() {
+        if (state.peer) {
+          try { state.peer.destroy(); } catch (e) {}
+          state.peer = null;
+        }
+        state.pairCode = generatePairCode();
+        $('pc-pair-code').textContent = state.pairCode;
+        renderQrCode();
+
+        const dot = $('peer-server-dot');
+        const st = $('peer-server-status');
+
+        if (typeof window.Peer === 'undefined') {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          st.textContent = 'PeerJS unavailable offline';
+          return;
+        }
+
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        st.textContent = 'Connecting to signaling...';
+
+        try {
+          const peer = new window.Peer(`dualcap-${state.pairCode}`, { debug: 0 });
+          state.peer = peer;
+
+          peer.on('open', () => {
+            dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+            st.textContent = 'Ready for phone pairing';
+          });
+
+          peer.on('connection', (conn) => {
+            state.hostConn = conn;
+            conn.on('open', () => {
+              $('connected-badge').textContent = 'Linked';
+              $('connected-badge').className = 'text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+              $('connected-info').textContent = 'Phone microphone connected live via WebRTC.';
+              updateGlobalStatus('Phone linked', 'bg-emerald-400');
+              updateStageBadge('Phone Mic Linked', true);
+              showToast('Phone microphone linked!', 'success');
+              stopDemo();
+            });
+
+            conn.on('data', (payload) => {
+              if (!payload || typeof payload !== 'object') return;
+              if (payload.type === 'caption') {
+                if (payload.srcLang && payload.srcLang !== state.srcLang) {
+                  state.srcLang = payload.srcLang;
+                }
+                if (payload.tgtLang && payload.tgtLang !== state.tgtLang) {
+                  state.tgtLang = payload.tgtLang;
+                }
+                syncLanguageSelects();
+                renderLiveCaption({
+                  src: payload.src,
+                  tgt: payload.tgt,
+                  interim: payload.interim,
+                  isFinal: payload.isFinal,
+                  sourceName: 'Live from Phone Mic',
+                });
+              }
+            });
+
+            conn.on('close', () => {
+              $('connected-badge').textContent = 'Offline';
+              $('connected-badge').className = 'text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-800 text-slate-400';
+              $('connected-info').textContent = 'Phone disconnected. Re-scan or enter code to reconnect.';
+              updateGlobalStatus('Phone disconnected', 'bg-amber-400');
+              updateStageBadge('Waiting for phone mic', false);
+              $('stage-audio-mute-btn').classList.add('hidden');
+            });
+          });
+
+          // Optional incoming raw audio stream from phone
+          peer.on('call', (call) => {
+            call.answer();
+            call.on('stream', (remoteStream) => {
+              const player = $('remote-audio-player');
+              player.srcObject = remoteStream;
+              player.muted = state.remoteAudioMuted;
+              player.play().catch(() => {});
+              $('stage-audio-mute-btn').classList.remove('hidden');
+              showToast('Receiving live phone audio monitor', 'info');
+            });
+          });
+
+          peer.on('error', () => {
+            dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+            st.textContent = 'Signaling offline — Local / Demo active';
+          });
+        } catch (e) {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          st.textContent = 'PeerJS blocked — use Local / Demo';
+        }
+      }
+
+      // Phone Client Connection
+      function connectPhoneToHost() {
+        const code = $('phone-pair-input').value.trim().toUpperCase();
+        if (code.length < 4) {
+          showToast('Enter the 6-character pairing code from your PC.', 'warn');
+          return;
+        }
+        if (typeof window.Peer === 'undefined') {
+          showToast('PeerJS library failed to load.', 'error');
+          return;
+        }
+
+        const dot = $('phone-conn-dot');
+        const st = $('phone-conn-status');
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        st.textContent = `Connecting to ${code}...`;
+
+        try {
+          if (state.phoneConn) {
+            try { state.phoneConn.close(); } catch (e) {}
+          }
+          const senderPeer = new window.Peer(undefined, { debug: 0 });
+          senderPeer.on('open', () => {
+            const conn = senderPeer.connect(`dualcap-${code}`, { reliable: true });
+            state.phoneConn = conn;
+            state.peer = senderPeer;
+
+            conn.on('open', () => {
+              dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+              st.textContent = `Linked to PC (${code})`;
+              updateGlobalStatus('Linked to PC', 'bg-emerald-400');
+              showToast(`Connected to PC ${code}!`, 'success');
+              if ($('phone-stream-audio').checked && state.micStream) {
+                state.phoneMediaCall = senderPeer.call(`dualcap-${code}`, state.micStream);
+              }
+            });
+
+            conn.on('close', () => {
+              dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+              st.textContent = 'Disconnected from PC';
+              updateGlobalStatus('Disconnected', 'bg-rose-400');
+            });
+
+            conn.on('error', () => {
+              dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+              st.textContent = 'Connection failed — check code';
+            });
+          });
+
+          senderPeer.on('error', () => {
+            dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+            st.textContent = 'Could not reach PC code';
+            showToast('Could not reach that pairing code.', 'error');
+          });
+        } catch (e) {
+          dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+          st.textContent = 'WebRTC error';
+        }
+      }
+
+      // Send caption packet (to PC if connected, and locally always)
+      function pushCaptionPacket({ src, tgt, interim, isFinal, sourceName }) {
+        if (state.phoneConn && state.phoneConn.open) {
+          state.phoneConn.send({
+            type: 'caption',
+            src,
+            tgt,
+            interim,
+            isFinal,
+            srcLang: state.srcLang,
+            tgtLang: state.tgtLang,
+          });
+        }
+        renderLiveCaption({ src, tgt, interim, isFinal, sourceName });
+      }
+
+      // Speech Recognition Helper
+      function getSpeechRecognitionCtor() {
+        return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+      }
+
+      // Audio Level Visualizer for Phone Mic
+      async function startAudioVisualizer() {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          state.micStream = stream;
+
+          // If checked and connected, start raw audio call
+          if ($('phone-stream-audio').checked && state.peer && state.phoneConn && state.phoneConn.open) {
+            const code = $('phone-pair-input').value.trim().toUpperCase();
+            if (code) {
+              state.phoneMediaCall = state.peer.call(`dualcap-${code}`, stream);
+            }
+          }
+
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const ctx = new AudioCtx();
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 64;
+          source.connect(analyser);
+          state.audioCtx = ctx;
+          state.analyser = analyser;
+
+          const bars = document.querySelectorAll('#phone-eq .eq-bar');
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+          function tick() {
+            if (!state.isPhoneMicOn) return;
+            analyser.getByteFrequencyData(dataArray);
+            bars.forEach((bar, i) => {
+              const v = dataArray[i * 2] || 0;
+              const h = Math.max(6, Math.round((v / 255) * 32));
+              bar.style.height = `${h}px`;
+              bar.className = v > 30 ? 'eq-bar w-2 rounded-full bg-emerald-400' : 'eq-bar w-2 rounded-full bg-slate-600';
+            });
+            state.eqFrame = requestAnimationFrame(tick);
+          }
+          tick();
+        } catch (err) {
+          // SpeechRecognition may still run or fail gracefully
+        }
+      }
+
+      function stopAudioVisualizer() {
+        if (state.eqFrame) cancelAnimationFrame(state.eqFrame);
+        if (state.audioCtx) {
+          try { state.audioCtx.close(); } catch (e) {}
+          state.audioCtx = null;
+        }
+        if (state.phoneMediaCall) {
+          try { state.phoneMediaCall.close(); } catch (e) {}
+          state.phoneMediaCall = null;
+        }
+        if (state.micStream) {
+          state.micStream.getTracks().forEach((t) => t.stop());
+          state.micStream = null;
+        }
+        document.querySelectorAll('#phone-eq .eq-bar').forEach((bar) => {
+          bar.style.height = '8px';
+          bar.className = 'eq-bar w-2 rounded-full bg-slate-700';
+        });
+      }
+
+      async function togglePhoneMic() {
+        const Ctor = getSpeechRecognitionCtor();
+        if (!Ctor) {
+          $('phone-speech-warn').classList.remove('hidden');
+          showToast('SpeechRecognition not supported in this browser.', 'warn');
+          return;
+        }
+
+        if (state.isPhoneMicOn) {
+          state.isPhoneMicOn = false;
+          if (state.recognitionPhone) {
+            try { state.recognitionPhone.stop(); } catch (e) {}
+          }
+          stopAudioVisualizer();
+          updatePhoneMicUi(false);
+          return;
+        }
+
+        stopDemo();
+        const rec = new Ctor();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = state.srcLang;
+        state.recognitionPhone = rec;
+        state.isPhoneMicOn = true;
+        updatePhoneMicUi(true);
+        startAudioVisualizer();
+
+        rec.onresult = async (event) => {
+          let interim = '';
+          let finalText = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalText += transcript;
+            } else {
+              interim += transcript;
+            }
+          }
+
+          if (finalText.trim()) {
+            $('phone-preview-src').textContent = finalText.trim();
+            $('phone-preview-tgt').textContent = 'Translating...';
+            const tgt = await translateText(finalText.trim(), state.srcLang, state.tgtLang);
+            $('phone-preview-tgt').textContent = tgt || '';
+            pushCaptionPacket({
+              src: finalText.trim(),
+              tgt,
+              interim: '',
+              isFinal: true,
+              sourceName: 'Live from Phone Mic',
+            });
+          } else if (interim.trim()) {
+            $('phone-preview-src').textContent = interim.trim();
+            const now = Date.now();
+            if (now - state.lastInterimTranslateAt > 1200) {
+              state.lastInterimTranslateAt = now;
+              const tgt = await translateText(interim.trim(), state.srcLang, state.tgtLang);
+              $('phone-preview-tgt').textContent = tgt || '';
+              pushCaptionPacket({
+                src: interim.trim(),
+                tgt,
+                interim: interim.trim(),
+                isFinal: false,
+                sourceName: 'Live from Phone Mic',
+              });
+            } else {
+              pushCaptionPacket({
+                src: undefined,
+                tgt: undefined,
+                interim: interim.trim(),
+                isFinal: false,
+                sourceName: 'Live from Phone Mic',
+              });
+            }
+          }
+        };
+
+        rec.onerror = (e) => {
+          if (e.error === 'not-allowed') {
+            showToast('Microphone permission denied. HTTPS is required on mobile.', 'error');
+            state.isPhoneMicOn = false;
+            stopAudioVisualizer();
+            updatePhoneMicUi(false);
+          }
+        };
+
+        rec.onend = () => {
+          if (state.isPhoneMicOn) {
+            try { rec.start(); } catch (e) {}
+          }
+        };
+
+        try {
+          rec.start();
+        } catch (e) {
+          state.isPhoneMicOn = false;
+          updatePhoneMicUi(false);
+        }
+      }
+
+      function updatePhoneMicUi(active) {
+        const btn = $('btn-phone-mic');
+        const ring = $('phone-mic-ring');
+        const label = $('phone-mic-label');
+        if (active) {
+          btn.className = 'relative w-24 h-24 rounded-full bg-emerald-600 hover:bg-emerald-500 border-2 border-emerald-300 text-white shadow-xl shadow-emerald-500/30 flex flex-col items-center justify-center gap-1 transition active:scale-95';
+          ring.classList.remove('hidden');
+          label.textContent = 'Listening';
+          updateGlobalStatus('Phone mic live', 'bg-emerald-400 animate-pulse');
+        } else {
+          btn.className = 'relative w-24 h-24 rounded-full bg-slate-800 hover:bg-slate-700 border-2 border-slate-600 text-white shadow-xl flex flex-col items-center justify-center gap-1 transition active:scale-95';
+          ring.classList.add('hidden');
+          label.textContent = 'Tap to Talk';
+          updateGlobalStatus('Ready to pair', 'bg-amber-400');
+        }
+      }
+
+      // Local Single-Device Mic
+      function toggleLocalMic() {
+        const Ctor = getSpeechRecognitionCtor();
+        if (!Ctor) {
+          showToast('SpeechRecognition requires Chrome or Edge.', 'warn');
+          $('local-mic-status').textContent = 'Browser not supported — use Chrome/Edge or try the Demo scenarios.';
+          return;
+        }
+
+        if (state.isLocalMicOn) {
+          state.isLocalMicOn = false;
+          if (state.recognitionLocal) {
+            try { state.recognitionLocal.stop(); } catch (e) {}
+          }
+          $('btn-local-mic-label').textContent = 'Start Local Mic';
+          $('local-mic-status').textContent = 'Stopped.';
+          updateStageBadge('Waiting for phone mic or demo', false);
+          updateGlobalStatus('Ready', 'bg-amber-400');
+          return;
+        }
+
+        stopDemo();
+        const rec = new Ctor();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = state.srcLang;
+        state.recognitionLocal = rec;
+        state.isLocalMicOn = true;
+        $('btn-local-mic-label').textContent = 'Stop Local Mic';
+        $('local-mic-status').textContent = 'Listening live — switching to PC Display...';
+        updateGlobalStatus('Local mic live', 'bg-emerald-400 animate-pulse');
+        switchTab('pc');
+
+        rec.onresult = async (event) => {
+          let interim = '';
+          let finalText = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const transcript = event.results[i][0].transcript;
+            if (event.results[i].isFinal) {
+              finalText += transcript;
+            } else {
+              interim += transcript;
+            }
+          }
+          if (finalText.trim()) {
+            const tgt = await translateText(finalText.trim(), state.srcLang, state.tgtLang);
+            renderLiveCaption({
+              src: finalText.trim(),
+              tgt,
+              interim: '',
+              isFinal: true,
+              sourceName: 'Live from This Device Mic',
+            });
+          } else if (interim.trim()) {
+            renderLiveCaption({
+              src: undefined,
+              tgt: undefined,
+              interim: interim.trim(),
+              isFinal: false,
+              sourceName: 'Live from This Device Mic',
+            });
+          }
+        };
+
+        rec.onerror = (e) => {
+          if (e.error === 'not-allowed') {
+            showToast('Microphone permission denied.', 'error');
+            state.isLocalMicOn = false;
+            $('btn-local-mic-label').textContent = 'Start Local Mic';
+            $('local-mic-status').textContent = 'Microphone permission blocked.';
+          }
+        };
+
+        rec.onend = () => {
+          if (state.isLocalMicOn) {
+            try { rec.start(); } catch (e) {}
+          }
+        };
+
+        try {
+          rec.start();
+        } catch (e) {
+          state.isLocalMicOn = false;
+        }
+      }
+
+      // Live Demo Simulator
+      function stopDemo() {
+        if (state.demoTimer) {
+          clearTimeout(state.demoTimer);
+          state.demoTimer = null;
+        }
+        state.demoRunning = false;
+        $('btn-quick-demo-label').textContent = 'Run Live Demo';
+      }
+
+      function startDemo(presetKey = 'en-zh') {
+        stopDemo();
+        const scenario = DEMO_SCENARIOS[presetKey] || DEMO_SCENARIOS['en-zh'];
+        state.srcLang = scenario.src;
+        state.tgtLang = scenario.tgt;
+        syncLanguageSelects();
+        switchTab('pc');
+
+        state.demoRunning = true;
+        $('btn-quick-demo-label').textContent = 'Stop Demo';
+        updateGlobalStatus('Demo running', 'bg-emerald-400 animate-pulse');
+        updateStageBadge('Simulated Live Caption Stream', true);
+
+        let idx = 0;
+        function playLine() {
+          if (!state.demoRunning) return;
+          const line = scenario.lines[idx % scenario.lines.length];
+          const words = line.src.split(' ');
+          let wordIdx = 1;
+
+          function stepInterim() {
+            if (!state.demoRunning) return;
+            if (wordIdx < words.length) {
+              const partial = words.slice(0, wordIdx).join(' ');
+              renderLiveCaption({
+                src: partial,
+                tgt: idx === 0 && wordIdx < 3 ? '正在实时翻译…' : $('caption-secondary').textContent,
+                interim: words.slice(wordIdx, wordIdx + 2).join(' '),
+                isFinal: false,
+                sourceName: 'Simulated Live Caption Stream',
+              });
+              wordIdx += 2;
+              state.demoTimer = setTimeout(stepInterim, 260);
+            } else {
+              renderLiveCaption({
+                src: line.src,
+                tgt: line.tgt,
+                interim: '',
+                isFinal: true,
+                sourceName: 'Simulated Live Caption Stream',
+              });
+              idx += 1;
+              if (idx < scenario.lines.length) {
+                state.demoTimer = setTimeout(playLine, 2100);
+              } else {
+                state.demoTimer = setTimeout(() => {
+                  stopDemo();
+                  updateGlobalStatus('Demo finished', 'bg-amber-400');
+                  updateStageBadge('Demo complete — replay or pair phone', false);
+                }, 2600);
+              }
+            }
+          }
+          stepInterim();
+        }
+        playLine();
+      }
+
+      // Tab Switching
+      function switchTab(tab) {
+        state.activeTab = tab;
+        $('view-pc').classList.toggle('hidden', tab !== 'pc');
+        $('view-phone').classList.toggle('hidden', tab !== 'phone');
+        $('view-local').classList.toggle('hidden', tab !== 'local');
+
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          const active = btn.dataset.tab === tab;
+          btn.classList.toggle('bg-indigo-600', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('shadow-sm', active);
+          btn.classList.toggle('text-slate-300', !active);
+          btn.classList.toggle('hover:text-white', !active);
+          btn.classList.toggle('hover:bg-slate-800', !active);
+        });
+      }
+
+      // Manual Translate & Push
+      async function handleManualPush(text, sourceName, switchToPc) {
+        const clean = (text || '').trim();
+        if (!clean) return;
+        const tgt = await translateText(clean, state.srcLang, state.tgtLang);
+        $('phone-preview-src').textContent = clean;
+        $('phone-preview-tgt').textContent = tgt || '';
+        pushCaptionPacket({
+          src: clean,
+          tgt,
+          interim: '',
+          isFinal: true,
+          sourceName,
+        });
+        if (switchToPc) switchTab('pc');
+        showToast('Caption pushed live!', 'success');
+      }
+
+      // Event Bindings
+      function bindEvents() {
+        document.querySelectorAll('.tab-btn').forEach((btn) => {
+          btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+        });
+
+        document.querySelectorAll('.lang-select-src').forEach((sel) => {
+          sel.addEventListener('change', (e) => {
+            state.srcLang = e.target.value;
+            syncLanguageSelects();
+          });
+        });
+
+        document.querySelectorAll('.lang-select-tgt').forEach((sel) => {
+          sel.addEventListener('change', (e) => {
+            state.tgtLang = e.target.value;
+            syncLanguageSelects();
+          });
+        });
+
+        const swapFn = () => {
+          const tmp = state.srcLang;
+          state.srcLang = state.tgtLang;
+          state.tgtLang = tmp;
+          syncLanguageSelects();
+          showToast(`Swapped to ${getLangObj(state.srcLang).short} → ${getLangObj(state.tgtLang).short}`, 'info');
+        };
+        $('pc-swap-lang-btn').addEventListener('click', swapFn);
+        $('phone-swap-lang-btn').addEventListener('click', swapFn);
+
+        document.querySelectorAll('.theme-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.theme = btn.dataset.theme;
+            applyStageAppearance();
+          });
+        });
+
+        document.querySelectorAll('.layout-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.layout = btn.dataset.layout;
+            applyStageAppearance();
+          });
+        });
+
+        $('font-size-slider').addEventListener('input', (e) => {
+          state.fontSize = Number(e.target.value) || 32;
+          applyStageAppearance();
+        });
+
+        $('toggle-interim').addEventListener('change', (e) => {
+          state.showInterim = e.target.checked;
+          if (!state.showInterim) $('caption-interim').textContent = '';
+        });
+
+        $('toggle-mirror').addEventListener('change', (e) => {
+          state.mirror = e.target.checked;
+          applyStageAppearance();
+        });
+
+        $('btn-toggle-sidebar').addEventListener('click', () => {
+          state.sidebarVisible = !state.sidebarVisible;
+          $('pc-sidebar').classList.toggle('hidden', !state.sidebarVisible);
+          $('pc-stage-col').classList.toggle('lg:col-span-12', !state.sidebarVisible);
+          $('pc-stage-col').classList.toggle('lg:col-span-8', state.sidebarVisible);
+          $('btn-toggle-sidebar-label').textContent = state.sidebarVisible ? 'Hide Pairing' : 'Show Pairing';
+        });
+
+        $('btn-fullscreen-stage').addEventListener('click', () => {
+          const el = $('caption-stage');
+          if (!document.fullscreenElement) {
+            if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+          } else {
+            if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+          }
+        });
+
+        $('stage-audio-mute-btn').addEventListener('click', () => {
+          state.remoteAudioMuted = !state.remoteAudioMuted;
+          const player = $('remote-audio-player');
+          player.muted = state.remoteAudioMuted;
+          $('stage-audio-mute-btn').querySelector('span').textContent = state.remoteAudioMuted ? 'Muted' : 'Monitor On';
+        });
+
+        $('btn-regenerate-code').addEventListener('click', () => {
+          initHostPeer();
+          showToast('Generated new pairing code.', 'info');
+        });
+
+        $('btn-copy-pair-url').addEventListener('click', () => {
+          copyText(getPairUrl(), 'Phone pairing link copied!');
+        });
+
+        $('btn-open-phone-tab').addEventListener('click', () => {
+          $('phone-pair-input').value = state.pairCode;
+          switchTab('phone');
+        });
+
+        $('btn-phone-connect').addEventListener('click', connectPhoneToHost);
+        $('btn-phone-mic').addEventListener('click', togglePhoneMic);
+
+        $('phone-manual-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = $('phone-manual-input').value;
+          if (!val.trim()) return;
+          $('phone-manual-input').value = '';
+          handleManualPush(val, 'Phone Manual Entry', false);
+        });
+
+        $('local-manual-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = $('local-manual-input').value;
+          if (!val.trim()) return;
+          $('local-manual-input').value = '';
+          handleManualPush(val, 'Manual Caption Test', true);
+        });
+
+        $('btn-local-mic').addEventListener('click', toggleLocalMic);
+
+        $('btn-quick-demo').addEventListener('click', () => {
+          if (state.demoRunning) {
+            stopDemo();
+            updateGlobalStatus('Demo stopped', 'bg-amber-400');
+          } else {
+            startDemo(state.tgtLang === 'ms-MY' ? 'en-ms' : state.tgtLang === 'ja-JP' ? 'en-ja' : 'en-zh');
+          }
+        });
+
+        $('inline-demo-trigger').addEventListener('click', () => startDemo('en-zh'));
+
+        document.querySelectorAll('.demo-preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => startDemo(btn.dataset.demo));
+        });
+
+        $('btn-export-txt').addEventListener('click', () => {
+          if (!state.history.length) return showToast('No transcript lines to export yet.', 'warn');
+          downloadFile('dualcap-transcript.txt', buildTxtTranscript(), 'text/plain;charset=utf-8');
+          showToast('Exported dualcap-transcript.txt', 'success');
+        });
+
+        $('btn-export-srt').addEventListener('click', () => {
+          if (!state.history.length) return showToast('No transcript lines to export yet.', 'warn');
+          downloadFile('dualcap-subtitles.srt', buildSrtTranscript(), 'text/plain;charset=utf-8');
+          showToast('Exported dualcap-subtitles.srt', 'success');
+        });
+
+        $('btn-copy-transcript').addEventListener('click', () => {
+          if (!state.history.length) return showToast('Nothing to copy yet.', 'warn');
+          copyText(buildTxtTranscript(), 'Full dual-language transcript copied!');
+        });
+
+        $('btn-clear-history').addEventListener('click', () => {
+          state.history = [];
+          renderTranscriptLog();
+          showToast('Transcript cleared.', 'info');
+        });
+      }
+
+      // Boot
+      function init() {
+        const savedSrc = safeStorageGet('dualcap_src_lang', 'en-US');
+        const savedTgt = safeStorageGet('dualcap_tgt_lang', 'zh-CN');
+        if (LANGUAGES.some((l) => l.code === savedSrc)) state.srcLang = savedSrc;
+        if (LANGUAGES.some((l) => l.code === savedTgt)) state.tgtLang = savedTgt;
+
+        populateLanguages();
+        applyStageAppearance();
+        bindEvents();
+
+        if (!getSpeechRecognitionCtor()) {
+          $('phone-speech-warn').classList.remove('hidden');
+        }
+
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+
+        // Check URL params for QR-code launch (?mode=phone&pair=ABC123)
+        const params = new URLSearchParams(window.location.search);
+        const modeParam = params.get('mode');
+        const pairParam = params.get('pair');
+
+        initHostPeer();
+
+        if (modeParam === 'phone') {
+          switchTab('phone');
+          if (pairParam) {
+            $('phone-pair-input').value = pairParam.toUpperCase();
+          }
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
